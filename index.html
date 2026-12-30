@@ -18,39 +18,59 @@
 </div><p class="note">Uji awal ini menerapkan alur data spektrum FFT ke jalur geometri dan dua renderer secara terpisah. Ini implementasi JavaScript orisinal berdasarkan konsep struktur yang kita pelajari, bukan salinan kode atau preset Avee. Belum mengubah file BEATFX DJ utama.</p>
 </section></main>
 <audio id="audio" crossorigin="anonymous"></audio>
-<script>
+<script type="module">
+import { AveeSpectrumCore } from './avee-spectrum.js';
+import { AveeShieldRenderer } from './avee-shield-renderer.js';
+
 (()=>{
-const canvas=document.getElementById('view'),ctx=canvas.getContext('2d'),audio=document.getElementById('audio');
-const $=id=>document.getElementById(id);let ac=null,analyser=null,source=null,data=null,playing=false,raf=0;
-const controls=[['mainGain','mainVal'],['secondGain','secondVal'],['glow','glowVal'],['sensitivity','sensVal']];
-controls.forEach(([a,b])=>$(a).addEventListener('input',()=>$(b).textContent=$(a).value+'%'));
-function setupAudio(){if(ac)return;ac=new(window.AudioContext||window.webkitAudioContext)();analyser=ac.createAnalyser();analyser.fftSize=2048;analyser.smoothingTimeConstant=.62;data=new Uint8Array(analyser.frequencyBinCount);source=ac.createMediaElementSource(audio);source.connect(analyser);analyser.connect(ac.destination)}
-$('audioFile').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;audio.src=URL.createObjectURL(f);$('playBtn').disabled=false;$('stopBtn').disabled=false;$('status').textContent=f.name});
-$('playBtn').addEventListener('click',async()=>{setupAudio();if(ac.state==='suspended')await ac.resume();if(audio.paused){await audio.play();$('playBtn').textContent='Ⅱ Jeda'}else{audio.pause();$('playBtn').textContent='▶ Putar'}});
-$('stopBtn').addEventListener('click',()=>{audio.pause();audio.currentTime=0;$('playBtn').textContent='▶ Putar'});
-function bandEnergy(lo,hi){let s=0,n=0;for(let i=lo;i<hi;i++){s+=data[i]||0;n++}return n?s/n/255:0}
-function draw(){raf=requestAnimationFrame(draw);const w=canvas.width,h=canvas.height,cx=w/2,cy=h/2,base=190;ctx.clearRect(0,0,w,h);
-const bg=ctx.createRadialGradient(cx,cy,20,cx,cy,510);bg.addColorStop(0,'#17102e');bg.addColorStop(.55,'#090817');bg.addColorStop(1,'#030309');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
-let bass=0,mid=0,treble=0;if(analyser){analyser.getByteFrequencyData(data);bass=bandEnergy(1,12);mid=bandEnergy(12,90);treble=bandEnergy(90,360)}
-const sens=+$('sensitivity').value/100,main=+$('mainGain').value/100,second=+$('secondGain').value/100,glow=+$('glow').value/100;
-// Avee-style sided path: three broad rounded lobes, with frequency samples distributed around the closed contour.
-const count=192,vals=[];for(let i=0;i<count;i++){const f=i/count*data?.length||0;let v=0;if(analyser){const idx=Math.min(data.length-1,Math.max(1,Math.floor(f)));v=data[idx]/255}vals.push(v)}
-function contour(t,scale,amp,phase){const a=t*Math.PI*2;const tri=1+0.105*Math.cos(3*a- Math.PI/2);const sample=vals[Math.floor((t%1)*count)]||0;const harmonic=.55*sample+.28*mid+.17*treble;const r=base*tri*scale+amp*harmonic*main* sens*130;return [cx+Math.cos(a)*r,cy+Math.sin(a)*r]}
-function path(scale,amp,phase){ctx.beginPath();for(let i=0;i<=count;i++){const p=contour(i/count,scale,amp,phase);if(i===0)ctx.moveTo(...p);else ctx.lineTo(...p)}ctx.closePath()}
-// Layer A: filled spectrum bars around the same ShapePath.
-ctx.save();ctx.globalCompositeOperation='screen';ctx.shadowBlur=22*glow;ctx.shadowColor='#6e45ff';
-for(let i=0;i<count;i++){const t=i/count,p=contour(t,1,0,0),q=contour(t,1,0,0),v=vals[i]||0;const a=t*Math.PI*2;const len=(5+v*62*main*sens);const r=base*(1+.105*Math.cos(3*a-Math.PI/2));const x1=cx+Math.cos(a)*r,y1=cy+Math.sin(a)*r,x2=cx+Math.cos(a)*(r+len),y2=cy+Math.sin(a)*(r+len);ctx.strokeStyle=`hsla(${250+v*70},100%,${62+v*20}%,${.28+v*.72})`;ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
-// Renderer 1: sharp spectral contour.
-path(1,1,0);ctx.lineJoin='round';ctx.lineWidth=15;ctx.strokeStyle='#2c7dff';ctx.shadowColor='#267bff';ctx.shadowBlur=30*glow;ctx.stroke();
-path(1,1,0);ctx.lineWidth=5;ctx.strokeStyle='#a9e7ff';ctx.shadowColor='#9bdeff';ctx.shadowBlur=14*glow;ctx.stroke();
-// Renderer 2: mirrored, softer secondary band, offset just outside the primary contour.
-path(1.095,1,0);ctx.lineWidth=12;ctx.strokeStyle='rgba(255,103,184,.82)';ctx.shadowColor='#ff4db8';ctx.shadowBlur=28*glow;ctx.stroke();
-path(1.095,1,0);ctx.lineWidth=3;ctx.strokeStyle='rgba(255,220,245,.9)';ctx.shadowBlur=9*glow;ctx.stroke();ctx.restore();
-// Stable central album-art aperture, intentionally independent of spectrum deformation.
-ctx.save();ctx.beginPath();ctx.arc(cx,cy,base*.78,0,Math.PI*2);ctx.fillStyle='#03030a';ctx.shadowColor='#000';ctx.shadowBlur=24;ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#f3eaff';ctx.shadowColor='#fff';ctx.shadowBlur=12;ctx.stroke();ctx.restore();
-// small status pulse indicator
-ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='18px system-ui';ctx.textAlign='center';ctx.fillText(analyser&& !audio.paused?'AUDIO SPECTRUM ACTIVE':'LOAD AUDIO TO TEST',cx,h-28);
-}
-draw();window.addEventListener('pagehide',()=>cancelAnimationFrame(raf));
+ const canvas=document.getElementById('view'),ctx=canvas.getContext('2d'),audio=document.getElementById('audio');
+ const $=id=>document.getElementById(id);
+ let ac=null,analyser=null,source=null,pcm=null,core=null,renderer=null,raf=0;
+ const controls=[['mainGain','mainVal'],['secondGain','secondVal'],['glow','glowVal'],['sensitivity','sensVal']];
+ controls.forEach(([a,b])=>$(a).addEventListener('input',()=>$(b).textContent=$(a).value+'%'));
+ function setupAudio(){
+   if(ac)return;
+   ac=new (window.AudioContext||window.webkitAudioContext)();
+   analyser=ac.createAnalyser(); analyser.fftSize=512; analyser.smoothingTimeConstant=0;
+   pcm=new Float32Array(512); core=new AveeSpectrumCore({sampleRate:ac.sampleRate,fftSize:512,bars:64});
+   renderer=new AveeShieldRenderer({sides:3,radius:.31});
+   source=ac.createMediaElementSource(audio);source.connect(analyser);analyser.connect(ac.destination);
+ }
+ $('audioFile').addEventListener('change',e=>{
+   const f=e.target.files[0];if(!f)return;
+   audio.src=URL.createObjectURL(f);$('playBtn').disabled=false;$('stopBtn').disabled=false;
+   $('status').textContent=f.name;
+ });
+ $('playBtn').addEventListener('click',async()=>{
+   setupAudio();if(ac.state==='suspended')await ac.resume();
+   if(audio.paused){await audio.play();$('playBtn').textContent='Ⅱ Jeda';}
+   else{audio.pause();$('playBtn').textContent='▶ Putar';}
+ });
+ $('stopBtn').addEventListener('click',()=>{audio.pause();audio.currentTime=0;$('playBtn').textContent='▶ Putar';});
+ audio.addEventListener('ended',()=>{$('playBtn').textContent='▶ Putar';});
+ function draw(){
+   raf=requestAnimationFrame(draw);
+   const w=canvas.width,h=canvas.height,cx=w/2,cy=h/2;
+   ctx.clearRect(0,0,w,h);
+   const bg=ctx.createRadialGradient(cx,cy,20,cx,cy,Math.max(w,h)*.7);
+   bg.addColorStop(0,'#17102e');bg.addColorStop(.58,'#090817');bg.addColorStop(1,'#030309');
+   ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+   if(!core||!analyser){
+     ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='20px system-ui';ctx.textAlign='center';
+     ctx.fillText('LOAD AUDIO TO TEST',cx,h-28);return;
+   }
+   analyser.getFloatTimeDomainData(pcm);
+   const result=core.process(pcm);
+   const main=+$('mainGain').value/100,second=+$('secondGain').value/100;
+   const sens=+$('sensitivity').value/100,glow=+$('glow').value/100;
+   const spectrum=Float32Array.from(result.spectrum,v=>Math.min(1,v*main*sens));
+   renderer.draw(ctx,w,h,spectrum,result.rms,{
+     colorA:'#8b5cf6',colorB:'#38bdf8',glow:22*glow,
+     primaryGain:main,secondaryGain:second,innerColor:'#f8fafc'
+   });
+   ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='18px system-ui';ctx.textAlign='center';
+   ctx.fillText(audio.paused?'AUDIO SPECTRUM READY':'AUDIO SPECTRUM ACTIVE',cx,h-28);
+ }
+ draw();window.addEventListener('pagehide',()=>cancelAnimationFrame(raf));
 })();
 </script></body></html>

@@ -32,7 +32,7 @@ export class AveeShieldRenderer {
     for (let i = 0; i < samples; i++) {
       const t = i / samples;
       const v = spectrum[Math.min(count - 1, Math.floor(t * count))] || 0;
-      const pulse = 1 + v * 0.34;
+      const pulse = 1 + v * 0.34 * (options.primaryGain ?? 1);
       points.push(pointOnPolygon(t, pulse));
     }
     const strokeLoop = (offset, lineWidth, color, alpha) => {
@@ -50,7 +50,7 @@ export class AveeShieldRenderer {
       const t = (i + 0.5) / count;
       const v = spectrum[i] || 0;
       const [x, y] = pointOnPolygon(t, 0.80);
-      const [ox, oy] = pointOnPolygon(t, 0.80 + v * 0.24);
+      const [ox, oy] = pointOnPolygon(t, 0.80 + v * 0.24 * (options.secondaryGain ?? 1));
       ctx.strokeStyle = i % 2 ? colorA : colorB;
       ctx.globalAlpha = 0.28 + v * 0.7;
       ctx.lineWidth = Math.max(1, unit * 0.0018);
