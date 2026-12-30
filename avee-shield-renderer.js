@@ -1,67 +1,78 @@
-/* BEATFX DJ — original Canvas renderer using the Avee-style sided path + dual renderers concept. */
-export class AveeShieldRenderer {
-  constructor({ sides = 3, radius = 0.31, primaryWidth = 0.008, secondaryWidth = 0.003 } = {}) {
-    this.sides = Math.max(3, Math.min(18, sides));
-    this.radius = radius;
-    this.primaryWidth = primaryWidth;
-    this.secondaryWidth = secondaryWidth;
-    this.phase = 0;
+// avee-shield-renderer.js
+export function renderAveeShield(ctx, width, height, state = {}) {
+  const {
+    bass = 0.45,
+    bins = [],
+    glow = 0.32,
+    sensitivity = 1.2,
+    primaryScale = 1.06,
+    secondaryScale = 1.12,
+    bgColor = '#090612',
+    centerImage = null,
+    centerLabel = 'RINNZ OFFICIAL',
+    time = 0
+  } = state;
+
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, width, height);
+
+  const cx = width * 0.5;
+  const cy = height * 0.52;
+  const baseR = Math.min(width, height) * 0.18;
+  const bassDrive = Math.min(1.5, bass * sensitivity);
+
+  // Outer triangle shield path reactive to FFT
+  const sides = 3;
+  const outerR = baseR * 1.45 * primaryScale * (1 + bassDrive * 0.18);
+  const steps = 60;
+
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2 - Math.PI / 2;
+    const sector = (Math.PI * 2) / sides;
+    const local = ((t + Math.PI / 2) % sector) - sector / 2;
+    const polyR = outerR / Math.cos(local * 0.92);
+    const binIdx = i % Math.max(1, bins.length || 32);
+    const specVal = bins.length ? bins[binIdx] / 255 : Math.abs(Math.sin(time * 0.004 + i * 0.3)) * 0.35;
+    const r = polyR + specVal * baseR * 0.35 * secondaryScale;
+    const x = cx + Math.cos(t) * r;
+    const y = cy + Math.sin(t) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
+  ctx.closePath();
+  ctx.strokeStyle = '#60a5fa';
+  ctx.lineWidth = 4;
+  ctx.shadowColor = '#818cf8';
+  ctx.shadowBlur = 12 + glow * 40;
+  ctx.stroke();
+  ctx.restore();
 
-  draw(ctx, width, height, spectrum, rms = 0, options = {}) {
-    const cx = width / 2, cy = height / 2;
-    const unit = Math.min(width, height);
-    const baseR = unit * this.radius;
-    const rotation = options.rotation ?? -Math.PI / 2;
-    const colorA = options.colorA ?? '#8b5cf6';
-    const colorB = options.colorB ?? '#38bdf8';
-    const glow = options.glow ?? 18;
-    const count = spectrum?.length ?? 64;
-    const points = [];
-    const pointOnPolygon = (t, scale) => {
-      const full = t * this.sides;
-      const edge = Math.floor(full);
-      const f = full - edge;
-      const a1 = rotation + edge * Math.PI * 2 / this.sides;
-      const a2 = rotation + (edge + 1) * Math.PI * 2 / this.sides;
-      const x1 = Math.cos(a1) * baseR * scale, y1 = Math.sin(a1) * baseR * scale;
-      const x2 = Math.cos(a2) * baseR * scale, y2 = Math.sin(a2) * baseR * scale;
-      return [cx + x1 + (x2 - x1) * f, cy + y1 + (y2 - y1) * f];
-    };
-    const samples = Math.max(192, count * 3);
-    for (let i = 0; i < samples; i++) {
-      const t = i / samples;
-      const v = spectrum[Math.min(count - 1, Math.floor(t * count))] || 0;
-      const pulse = 1 + v * 0.34 * (options.primaryGain ?? 1);
-      points.push(pointOnPolygon(t, pulse));
-    }
-    const strokeLoop = (offset, lineWidth, color, alpha) => {
-      ctx.save(); ctx.globalAlpha = alpha; ctx.lineWidth = lineWidth; ctx.strokeStyle = color;
-      ctx.shadowColor = color; ctx.shadowBlur = glow;
-      ctx.beginPath(); points.forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
-      ctx.closePath(); ctx.stroke(); ctx.restore();
-    };
-    strokeLoop(0, unit * this.primaryWidth, colorA, 0.95);
-    strokeLoop(0, unit * this.secondaryWidth, colorB, 0.95);
+  // Inner ring
+  const discR = baseR * (1 + bassDrive * 0.06);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, discR, 0, Math.PI * 2);
+  ctx.fillStyle = '#050507';
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
 
-    // Inner mirrored bar renderer: thin radial bars around the polygon perimeter.
-    ctx.save(); ctx.lineCap = 'round';
-    for (let i = 0; i < count; i++) {
-      const t = (i + 0.5) / count;
-      const v = spectrum[i] || 0;
-      const [x, y] = pointOnPolygon(t, 0.80);
-      const [ox, oy] = pointOnPolygon(t, 0.80 + v * 0.24 * (options.secondaryGain ?? 1));
-      ctx.strokeStyle = i % 2 ? colorA : colorB;
-      ctx.globalAlpha = 0.28 + v * 0.7;
-      ctx.lineWidth = Math.max(1, unit * 0.0018);
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ox, oy); ctx.stroke();
-    }
-    ctx.restore();
-
-    // Centre guide ring is intentionally separate so the app can later place its photo mask above it.
-    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, baseR * 0.48, 0, Math.PI * 2);
-    ctx.strokeStyle = options.innerColor ?? '#f8fafc'; ctx.globalAlpha = 0.85;
-    ctx.lineWidth = Math.max(1.5, unit * 0.003); ctx.shadowColor = options.innerColor ?? '#fff';
-    ctx.shadowBlur = glow * 0.55; ctx.stroke(); ctx.restore();
+  if (centerImage) {
+    ctx.clip();
+    ctx.drawImage(centerImage, cx - discR, cy - discR, discR * 2, discR * 2);
+  } else if (centerLabel) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `700 ${Math.max(12, Math.round(baseR * 0.15))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(centerLabel, cx, cy);
   }
+  ctx.restore();
+
+  ctx.restore();
 }

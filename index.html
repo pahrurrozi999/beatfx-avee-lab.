@@ -1,76 +1,272 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>BEATFX DJ — Avee Shield Lab</title>
-<style>
-:root{color-scheme:dark;--bg:#080812;--panel:#121326;--line:#292744;--accent:#9d63ff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 30%,#17143a 0,#080812 58%);color:#f6f3ff;font:14px system-ui,Arial,sans-serif;min-height:100vh}.wrap{max-width:980px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.brand{font-weight:800;font-size:18px;letter-spacing:.08em}.sub{color:#a9a3c7;font-size:11px}.panel{background:#111122;border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 12px 35px #0006}.stage{width:100%;aspect-ratio:16/9;display:block;border-radius:12px;background:#05050c;border:1px solid #30294b}.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}.btn,label.btn{background:#292044;border:1px solid #57418b;color:white;padding:10px 14px;border-radius:10px;font-weight:650;cursor:pointer}input[type=file]{display:none}button:disabled{opacity:.45}.status{color:#bcb5d8;font-size:12px;margin-left:auto}.sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.slider{background:#0c0c19;border:1px solid #28253e;border-radius:12px;padding:10px}.slider label{display:flex;justify-content:space-between;color:#c9c3df;font-size:12px;margin-bottom:7px}input[type=range]{width:100%;accent-color:#a76cff}.note{color:#9892b3;font-size:12px;line-height:1.5;margin:12px 2px 2px}@media(max-width:600px){.wrap{padding:10px}.sliders{grid-template-columns:1fr}.status{width:100%;margin:0}}
-</style></head>
-<body><main class="wrap">
-<header class="top"><div><div class="brand">BEATFX DJ <span style="color:#a979ff">/ AVEE LAB</span></div><div class="sub">SHIELD PRESET · AUDIO SPECTRUM TEST</div></div><div class="sub">TEST 01</div></header>
-<section class="panel"><canvas id="view" class="stage" width="1280" height="720"></canvas>
-<div class="controls"><label class="btn" for="audioFile">Pilih musik</label><input id="audioFile" type="file" accept="audio/*"><button class="btn" id="playBtn" disabled>▶ Putar</button><button class="btn" id="stopBtn" disabled>■ Stop</button><span class="status" id="status">Pilih file musik untuk mulai.</span></div>
-<div class="sliders">
-<div class="slider"><label><span>Spektrum utama</span><b id="mainVal">100%</b></label><input id="mainGain" type="range" min="20" max="180" value="100"></div>
-<div class="slider"><label><span>Renderer kedua</span><b id="secondVal">65%</b></label><input id="secondGain" type="range" min="0" max="140" value="65"></div>
-<div class="slider"><label><span>Glow / blur</span><b id="glowVal">70%</b></label><input id="glow" type="range" min="0" max="140" value="70"></div>
-<div class="slider"><label><span>Kepekaan gerak</span><b id="sensVal">100%</b></label><input id="sensitivity" type="range" min="50" max="180" value="100"></div>
-</div><p class="note">Uji awal ini menerapkan alur data spektrum FFT ke jalur geometri dan dua renderer secara terpisah. Ini implementasi JavaScript orisinal berdasarkan konsep struktur yang kita pelajari, bukan salinan kode atau preset Avee. Belum mengubah file BEATFX DJ utama.</p>
-</section></main>
-<audio id="audio" crossorigin="anonymous"></audio>
-<script type="module">
-import { AveeSpectrumCore } from './avee-spectrum.js';
-import { AveeShieldRenderer } from './avee-shield-renderer.js';
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BeatFX Avee Wing Lab</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f0a1e;
+      --panel: #191230;
+      --border: #2f2354;
+      --accent: #22d3ee;
+      --accent2: #a855f7;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: 0.4px;
+    }
+    header small {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 400;
+    }
+    .preset-tabs {
+      display: flex;
+      gap: 8px;
+    }
+    .preset-btn {
+      background: #231942;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .preset-btn.active {
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      color: #09090b;
+      border-color: transparent;
+      font-weight: 700;
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      padding: 14px;
+      max-width: 1100px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #090612;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .badge {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: #e2e8f0;
+      background: rgba(0, 0, 0, 0.45);
+      padding: 4px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn, .file-label {
+      background: #2b1f52;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover, .file-label:hover { background: #372868; }
+    .btn.primary {
+      background: linear-gradient(90deg, #7c3aed, #06b6d4);
+      border: none;
+      font-weight: 600;
+    }
+    input[type="file"] { display: none; }
+    .filename {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: auto;
+    }
+    .sliders {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .slider-item label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent2);
+    }
+    .text-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .text-row input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+      background: #120c24;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    .meter-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .meter {
+      flex: 1;
+      height: 8px;
+      background: #120c24;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .meter-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #4ade80, #22d3ee, #ec4899);
+      transition: width 40ms linear;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>BEATFX DJ / AVEE LAB</h1>
+      <small>WING NEON &amp; BASS-REACTIVE TEST</small>
+    </div>
+    <div class="preset-tabs">
+      <button class="preset-btn active" data-preset="wing">Avee Wing Neon</button>
+      <button class="preset-btn" data-preset="shield">Avee Shield</button>
+    </div>
+  </header>
 
-(()=>{
- const canvas=document.getElementById('view'),ctx=canvas.getContext('2d'),audio=document.getElementById('audio');
- const $=id=>document.getElementById(id);
- let ac=null,analyser=null,source=null,pcm=null,core=null,renderer=null,raf=0;
- const controls=[['mainGain','mainVal'],['secondGain','secondVal'],['glow','glowVal'],['sensitivity','sensVal']];
- controls.forEach(([a,b])=>$(a).addEventListener('input',()=>$(b).textContent=$(a).value+'%'));
- function setupAudio(){
-   if(ac)return;
-   ac=new (window.AudioContext||window.webkitAudioContext)();
-   analyser=ac.createAnalyser(); analyser.fftSize=512; analyser.smoothingTimeConstant=0;
-   pcm=new Float32Array(512); core=new AveeSpectrumCore({sampleRate:ac.sampleRate,fftSize:512,bars:64});
-   renderer=new AveeShieldRenderer({sides:3,radius:.31});
-   source=ac.createMediaElementSource(audio);source.connect(analyser);analyser.connect(ac.destination);
- }
- $('audioFile').addEventListener('change',e=>{
-   const f=e.target.files[0];if(!f)return;
-   audio.src=URL.createObjectURL(f);$('playBtn').disabled=false;$('stopBtn').disabled=false;
-   $('status').textContent=f.name;
- });
- $('playBtn').addEventListener('click',async()=>{
-   setupAudio();if(ac.state==='suspended')await ac.resume();
-   if(audio.paused){await audio.play();$('playBtn').textContent='Ⅱ Jeda';}
-   else{audio.pause();$('playBtn').textContent='▶ Putar';}
- });
- $('stopBtn').addEventListener('click',()=>{audio.pause();audio.currentTime=0;$('playBtn').textContent='▶ Putar';});
- audio.addEventListener('ended',()=>{$('playBtn').textContent='▶ Putar';});
- function draw(){
-   raf=requestAnimationFrame(draw);
-   const w=canvas.width,h=canvas.height,cx=w/2,cy=h/2;
-   ctx.clearRect(0,0,w,h);
-   const bg=ctx.createRadialGradient(cx,cy,20,cx,cy,Math.max(w,h)*.7);
-   bg.addColorStop(0,'#17102e');bg.addColorStop(.58,'#090817');bg.addColorStop(1,'#030309');
-   ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
-   if(!core||!analyser){
-     ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='20px system-ui';ctx.textAlign='center';
-     ctx.fillText('LOAD AUDIO TO TEST',cx,h-28);return;
-   }
-   analyser.getFloatTimeDomainData(pcm);
-   const result=core.process(pcm);
-   const main=+$('mainGain').value/100,second=+$('secondGain').value/100;
-   const sens=+$('sensitivity').value/100,glow=+$('glow').value/100;
-   const spectrum=Float32Array.from(result.spectrum,v=>Math.min(1,v*main*sens));
-   renderer.draw(ctx,w,h,spectrum,result.rms,{
-     colorA:'#8b5cf6',colorB:'#38bdf8',glow:22*glow,
-     primaryGain:main,secondaryGain:second,innerColor:'#f8fafc'
-   });
-   ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='18px system-ui';ctx.textAlign='center';
-   ctx.fillText(audio.paused?'AUDIO SPECTRUM READY':'AUDIO SPECTRUM ACTIVE',cx,h-28);
- }
- draw();window.addEventListener('pagehide',()=>cancelAnimationFrame(raf));
-})();
-</script></body></html>
+  <main>
+    <div class="canvas-wrap">
+      <canvas id="visualizer" width="1280" height="720"></canvas>
+      <div class="badge" id="statusBadge">MODE DEMO (PILIH MUSIK UNTUK FFT)</div>
+    </div>
+
+    <div class="panel">
+      <div class="controls-row">
+        <label class="file-label">
+          Pilih musik
+          <input type="file" id="audioFile" accept="audio/*" />
+        </label>
+        <button class="btn primary" id="playBtn">Play</button>
+        <button class="btn" id="pauseBtn">Jeda</button>
+        <button class="btn" id="stopBtn">Stop</button>
+        <label class="file-label">
+          Foto tengah
+          <input type="file" id="centerImageFile" accept="image/*" />
+        </label>
+        <span class="filename" id="fileName">Belum ada file</span>
+      </div>
+
+      <div class="text-row">
+        <input type="text" id="centerLabel" value="RINNZ OFFICIAL" placeholder="Teks di tengah lingkaran" />
+        <label class="controls-row" style="font-size:12px;color:#cbd5e1;">
+          Background
+          <input type="color" id="bgColor" value="#4c1d95" />
+        </label>
+      </div>
+
+      <div class="sliders">
+        <div class="slider-item">
+          <label>Spektrum utama <span id="primaryVal">106%</span></label>
+          <input type="range" id="primaryScale" min="60" max="160" value="106" />
+        </div>
+        <div class="slider-item">
+          <label>Renderer kedua <span id="secondaryVal">112%</span></label>
+          <input type="range" id="secondaryScale" min="60" max="160" value="112" />
+        </div>
+        <div class="slider-item">
+          <label>Glow / blur <span id="glowVal">32%</span></label>
+          <input type="range" id="glowAmount" min="0" max="100" value="32" />
+        </div>
+        <div class="slider-item">
+          <label>Kepekaan gerak <span id="sensVal">120%</span></label>
+          <input type="range" id="sensitivity" min="40" max="220" value="120" />
+        </div>
+      </div>
+
+      <div class="meter-wrap">
+        <span>Bass Energy</span>
+        <div class="meter"><div class="meter-bar" id="bassMeter"></div></div>
+        <span id="bassText">0%</span>
+      </div>
+    </div>
+  </main>
+
+  <audio id="audioEl" crossorigin="anonymous"></audio>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
